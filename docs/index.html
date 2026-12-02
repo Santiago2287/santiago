@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7f3">
+  <meta name="description" content="Reporte técnico de Backyardigans CUCEI. Diseño y validación en Verilog de un procesador MIPS monociclo de 32 bits.">
+  <title>MIPS monociclo · Backyardigans CUCEI</title>
+  <link rel="stylesheet" href="estilos.css">
+  <script src="reporte.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="contenedor header-inner">
+      <a class="brand" href="#inicio" aria-label="Backyardigans CUCEI, inicio">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>Backyardigans <b>CUCEI</b></span>
+      </a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navegacion" hidden>Menú</button>
+      <nav id="navegacion" aria-label="Secciones del reporte">
+        <a href="#proyecto">Proyecto</a>
+        <a href="#arquitectura">Arquitectura</a>
+        <a href="#instrucciones">Instrucciones</a>
+        <a href="#pruebas">Pruebas</a>
+        <a href="#evidencias">Evidencias</a>
+        <a href="#equipo">Equipo</a>
+      </nav>
+      <a class="button button-source" href="https://github.com/Backyardigans-CUCEI/modelsim/tree/6cc70a3e9f8cc085153d1e250e1cb00a9c37c22e">Verilog en GitHub</a>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section id="inicio" class="hero">
+      <div class="contenedor hero-grid">
+        <div class="hero-copy">
+          <p class="kicker">Arquitectura de Computadoras · Informática 2026B</p>
+          <h1>MIPS<br><em>monociclo.</em></h1>
+          <p class="hero-description">Diseñamos un procesador de 32 bits en Verilog y seguimos sus datos en ModelSim, desde que lee una instrucción hasta que actualiza el PC y guarda el resultado.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#evidencias">Ver evidencias</a>
+            <a class="button button-outline" href="#arquitectura">Recorrer el datapath</a>
+          </div>
+          <p class="hero-credit">Reporte de <strong>Backyardigans CUCEI</strong></p>
+        </div>
+        <div class="journey" aria-labelledby="ruta-titulo">
+          <div class="journey-head">
+            <h2 id="ruta-titulo">La ruta de una instrucción</h2>
+            <div class="journey-options" role="group" aria-label="Instrucción de ejemplo" hidden>
+              <button type="button" data-ruta="add" aria-pressed="false">add</button>
+              <button type="button" data-ruta="lw" aria-pressed="true">lw</button>
+              <button type="button" data-ruta="j" aria-pressed="false">j</button>
+            </div>
+          </div>
+          <div class="route-instruction"><code id="ruta-asm">lw $s0, 4($zero)</code><span id="ruta-formato">Formato I</span></div>
+          <ol class="route-list" aria-label="Etapas del ejemplo">
+            <li><span>Fetch</span><code>PC 56 lee <b>0x8C100004</b></code></li>
+            <li><span>Decode</span><code>Base 0 · inmediato 4</code></li>
+            <li><span>Execute</span><code>ALU calcula byte <b>4</b></code></li>
+            <li><span>Memory</span><code>RAM[1] entrega <b>15</b></code></li>
+            <li><span>Write-back</span><code>El banco escribe <b>$s0 = 15</b></code></li>
+          </ol>
+          <p class="route-result" id="ruta-resultado" aria-live="polite"><span>Al flanco de subida</span> PC 56 → 60</p>
+        </div>
+      </div>
+      <div class="contenedor fact-strip" aria-label="Datos del proyecto">
+        <div><strong>13 instrucciones</strong><span>Formatos R, I y J</span></div>
+        <div><strong>5 etapas funcionales</strong><span>Un ciclo por instrucción</span></div>
+        <div><strong>ModelSim 2020.1</strong><span>Intel FPGA Starter Edition</span></div>
+      </div>
+    </section>
+
+    <section class="section contenedor introduction" id="proyecto" aria-labelledby="proyecto-titulo">
+      <div>
+        <p class="kicker">El proyecto</p>
+        <h2 id="proyecto-titulo">De la instrucción al resultado</h2>
+        <p class="intro-lede">Nuestro objetivo fue conectar las etapas de un MIPS monociclo y comprobar qué cambia en cada instrucción. Usamos un programa pequeño que suma, compara, lee y escribe memoria, y hace saltos.</p>
+        <p>Todo ocurre dentro de un ciclo. El PC indica qué palabra leer de la ROM. Esa palabra trae la operación y los campos que identifican registros o datos. Al subir el reloj, el PC cambia y se guarda el dato si la instrucción lo pide.</p>
+      </div>
+      <aside class="context-sheet" aria-label="Estado inicial de la simulación">
+        <h3>Así arranca el testbench</h3>
+        <dl>
+          <div><dt>Reloj</dt><dd>Periodo de 20 ns</dd></div>
+          <div><dt>PC y registros</dt><dd>En cero por reset</dd></div>
+          <div><dt>ROM</dt><dd>Precarga desde <code>programa.txt</code></dd></div>
+          <div><dt>RAM</dt><dd><code>RAM[0]</code> inicia en 100. El resto en 0.</dd></div>
+        </dl>
+        <a class="text-link" href="#reproducir">Cómo repetir la simulación</a>
+      </aside>
+    </section>
+
+    <section id="arquitectura" class="section section-tint" aria-labelledby="arquitectura-titulo">
+      <div class="contenedor">
+        <div class="section-heading">
+          <p class="kicker">Arquitectura</p>
+          <h2 id="arquitectura-titulo">El recorrido de los datos</h2>
+          <p>La palabra de la ROM avanza hacia Decode y los resultados toman la ruta que marca la unidad de control. El dato escrito vuelve al banco. El nuevo PC vuelve a Fetch.</p>
+        </div>
+        <figure class="diagram framed">
+          <a href="assets/datapath.png" data-capture data-title="Croquis del datapath MIPS del equipo" aria-label="Ampliar el diagrama del datapath">
+            <img src="assets/datapath.png" width="2384" height="1230" loading="lazy" alt="Conexiones entre Fetch, Decode, Execute, Memory y Write-back. Muestra los buses de 32 bits, los controles y los retornos de dato y PC.">
+          </a>
+          <figcaption><span>Entre Decode y Execute viajan <code>dr1</code>, <code>dr2</code> e <code>imm_ext</code> de 32 bits y <code>funct</code> de 6 bits.</span><a href="assets/datapath.png" data-capture data-title="Croquis del datapath MIPS del equipo">Ampliar diagrama</a></figcaption>
+        </figure>
+        <div class="architecture-grid">
+          <div>
+            <h3>Qué hace cada etapa</h3>
+            <div class="accordion">
+              <details open><summary><span>Fetch</span><small>Buscar la instrucción</small></summary><div class="detail-body"><p><code>etapa_fetch.v</code> conecta el PC con la ROM. <code>pc.v</code> guarda la dirección de byte y <code>mem_instrucciones.v</code> entrega la palabra de 32 bits. Fetch calcula <code>PC + 4</code> y usa dos MUX para elegir avance normal, <code>beq</code> o <code>j</code>.</p></div></details>
+              <details><summary><span>Decode</span><small>Entender la instrucción</small></summary><div class="detail-body"><p><code>etapa_decode.v</code> separa los campos. <code>uc.v</code> lee el opcode, <code>banco_registros.v</code> entrega los valores de <code>rs</code> y <code>rt</code>, y <code>extensor.v</code> pasa el inmediato de 16 a 32 bits. El MUX de 5 bits elige el destino, <code>rt</code> o <code>rd</code>.</p></div></details>
+              <details><summary><span>Execute</span><small>Operar o calcular una dirección</small></summary><div class="detail-body"><p><code>etapa_execute.v</code> elige el operando B con <code>AluSrc</code>. <code>alu_control.v</code> traduce <code>AluOP</code> y, en formato R, <code>funct</code> a <code>alu_ctrl</code>. <code>alu.v</code> calcula el resultado de 32 bits y activa <code>ZF</code> si es cero. Aquí se obtiene el destino candidato del <code>beq</code>.</p></div></details>
+              <details><summary><span>Memory</span><small>Leer o escribir un dato</small></summary><div class="detail-body"><p><code>mem_datos.v</code> recibe la dirección de la ALU y, para <code>sw</code>, el valor de <code>rt</code>. <code>etapa_memory.v</code> conecta esos datos con la RAM y devuelve a Fetch <code>pc_src_branch = Branch &amp; zf</code>.</p></div></details>
+              <details><summary><span>Write-back</span><small>Devolver el dato al banco</small></summary><div class="detail-body"><p>En <code>etapa_writeback.v</code>, <code>MemtoReg</code> elige la palabra de RAM o el resultado de ALU. <code>dato_wb</code> vuelve al banco en Decode. El banco escribe al flanco si <code>RegWrite = 1</code> y el destino es distinto de <code>$zero</code>.</p></div></details>
+            </div>
+          </div>
+          <aside class="memory-panel">
+            <h3>Cómo se guardan los datos</h3>
+            <dl>
+              <div><dt>ROM y RAM</dt><dd>64 palabras × 32 bits cada una. <code>dir_byte[7:2]</code> elige la palabra. El programa usa direcciones alineadas de 0 a 252.</dd></div>
+              <div><dt>Banco de registros</dt><dd>32 registros × 32 bits. Dos puertos de lectura y uno de escritura. <code>$zero</code> siempre vale 0.</dd></div>
+              <div><dt>Ejemplo del programa</dt><dd>La dirección de byte 4 corresponde a <code>RAM[1]</code>. Ahí <code>sw</code> guarda 15 y luego <code>lw</code> lo recupera.</dd></div>
+            </dl>
+          </aside>
+        </div>
+        <div class="nextpc">
+          <div><h3>Cómo se decide el siguiente PC</h3><p>Execute calcula el destino de <code>beq</code>, Memory decide si se toma y Fetch elige qué dirección guardar.</p></div>
+          <dl>
+            <div><dt>Secuencial</dt><dd><code>PC + 4</code></dd></div>
+            <div><dt><code>beq</code> tomado</dt><dd><code>PC + 4 + 4 × inmediato con signo</code></dd></div>
+            <div><dt><code>j</code></dt><dd><code>{ (PC + 4)[31:28], índice[25:0], 00 }</code></dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="instrucciones" class="section contenedor" aria-labelledby="instrucciones-titulo">
+      <div class="section-heading">
+        <p class="kicker">Juego de instrucciones</p>
+        <h2 id="instrucciones-titulo">Las 13 instrucciones</h2>
+        <p>El <code>opcode</code> indica el formato y la operación para I y J. En formato R se usa <code>funct</code> para distinguir la operación.</p>
+      </div>
+      <div class="format-grid">
+        <article><div class="format-head"><span>R</span><h3>Entre registros</h3></div><p>Lee <code>rs</code> y <code>rt</code>. El resultado se escribe en <code>rd</code>.</p><div class="code-list"><code>add</code><code>sub</code><code>slt</code><code>or</code><code>and</code></div></article>
+        <article><div class="format-head"><span>I</span><h3>Inmediato, memoria y salto</h3></div><p>Incluye un campo de 16 bits. Con <code>andi</code> y <code>ori</code> se amplía con ceros. Los demás inmediatos se amplían con signo.</p><div class="code-list"><code>addi</code><code>slti</code><code>andi</code><code>ori</code><code>sw</code><code>lw</code><code>beq</code></div></article>
+        <article><div class="format-head"><span>J</span><h3>Salto directo</h3></div><p>Usa un índice de 26 bits para formar la dirección de destino. La siguiente instrucción se toma de ese destino.</p><div class="code-list"><code>j</code></div></article>
+      </div>
+      <details class="control-reference framed">
+        <summary>Consultar las señales de control</summary>
+        <div class="control-grid">
+          <p><code>RegDst</code><br>Elige el destino <code>rt</code> o <code>rd</code>.</p>
+          <p><code>RegWrite</code><br>Permite escribir en el banco al flanco.</p>
+          <p><code>AluSrc</code><br>Elige <code>dr2</code> o <code>imm_ext</code> para B.</p>
+          <p><code>AluOP</code><br>Tres bits de la UC para el control de ALU.</p>
+          <p><code>alu_ctrl</code><br>Cuatro bits que eligen la operación final de ALU.</p>
+          <p><code>ExtOp</code><br>0 extiende con signo, 1 con ceros.</p>
+          <p><code>MemRead / memWrite</code><br>Permiten leer o escribir la RAM.</p>
+          <p><code>MemtoReg</code><br>Selecciona ALU o RAM al devolver un dato.</p>
+          <p><code>Branch / Jump</code><br>Habilitan las rutas de <code>beq</code> y de <code>j</code>.</p>
+          <p><code>ZF</code><br>Vale 1 cuando la salida de la ALU es cero.</p>
+        </div>
+      </details>
+    </section>
+
+    <section id="pruebas" class="section section-tint" aria-labelledby="pruebas-titulo">
+      <div class="contenedor">
+        <div class="section-heading spread">
+          <div><p class="kicker">Validación</p><h2 id="pruebas-titulo">Qué esperábamos y qué vimos</h2>
+          <p>La tabla sigue las 19 instrucciones ejecutadas por el programa. En cada caso se compara el resultado al flanco y se registra el PC antes y después.</p></div>
+          <a class="button button-outline" href="evidencias/validacion.csv" download>Descargar tabla CSV</a>
+        </div>
+        <div class="result-ribbon" aria-label="Resultados del programa">
+          <p><span>Memoria</span><strong>RAM[1] = 15</strong></p>
+          <p><span>Lectura</span><strong>$s0 = 15</strong></p>
+          <p><span>Última suma</span><strong>$s1 = 25</strong></p>
+          <p><span>Cierre en ModelSim</span><strong>PC = 84 · 396 ns</strong></p>
+        </div>
+        <p class="method"><strong>De dónde salen los datos.</strong> Los valores completos y los controles se contrastaron en Icarus Verilog 12.0 a partir del commit <code>6cc70a3</code>. Las capturas originales de ModelSim del equipo se muestran en Evidencias.</p>
+        <div class="table-panel framed">
+          <div class="table-tools">
+            <div class="filters" role="group" aria-label="Filtrar tabla por formato" hidden>
+              <button type="button" aria-pressed="true" data-filtro="todos">Todas</button>
+              <button type="button" aria-pressed="false" data-filtro="R">R</button>
+              <button type="button" aria-pressed="false" data-filtro="I">I</button>
+              <button type="button" aria-pressed="false" data-filtro="J">J</button>
+            </div>
+            <p id="cuenta-pruebas" role="status">19 casos de prueba</p>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Tabla de validación" tabindex="0">
+            <table>
+              <caption class="sr-only">Validación de las instrucciones del programa de prueba</caption>
+              <thead><tr><th scope="col">Instrucción</th><th scope="col">Código máquina</th><th scope="col">Estado antes del flanco</th><th scope="col">Esperado</th><th scope="col">Observado</th></tr></thead>
+              <tbody>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>addi $t0, $zero, 10</code><small>PC 0 → 4 · 30 ns</small></th>
+    <td><code>0x2008000A</code><small class="bits">00100000 00001000 00000000 00001010</small></td>
+    <td>$zero = 0<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>$t0 = 10</td><td>$t0 = 10</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>addi $t1, $zero, -5</code><small>PC 4 → 8 · 50 ns</small></th>
+    <td><code>0x2009FFFB</code><small class="bits">00100000 00001001 11111111 11111011</small></td>
+    <td>$zero = 0<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>$t1 = −5</td><td>$t1 = −5</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>addi $zero, $t0, 99</code><small>PC 8 → 12 · 70 ns</small></th>
+    <td><code>0x21000063</code><small class="bits">00100001 00000000 00000000 01100011</small></td>
+    <td>$t0 = 10<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>$zero = 0</td><td>$zero = 0 (Write-back propuso 109)</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>add $t2, $t0, $t1</code><small>PC 12 → 16 · 90 ns</small></th>
+    <td><code>0x01095020</code><small class="bits">00000001 00001001 01010000 00100000</small></td>
+    <td>$t0 = 10, $t1 = −5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0010</code></details></td>
+    <td>$t2 = 5</td><td>$t2 = 5</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>sub $t3, $t0, $t2</code><small>PC 16 → 20 · 110 ns</small></th>
+    <td><code>0x010A5822</code><small class="bits">00000001 00001010 01011000 00100010</small></td>
+    <td>$t0 = 10, $t2 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0110</code></details></td>
+    <td>$t3 = 5</td><td>$t3 = 5</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>ori $t4, $t2, 0x80F0</code><small>PC 20 → 24 · 130 ns</small></th>
+    <td><code>0x354C80F0</code><small class="bits">00110101 01001100 10000000 11110000</small></td>
+    <td>$t2 = 5, bit 15 = 1<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=1, AluOP=101, alu_ctrl=0001</code></details></td>
+    <td>$t4 = 0x000080F5 · inm. 0x000080F0</td><td>$t4 = 0x000080F5 · inm. 0x000080F0</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>andi $t5, $t4, 0x800F</code><small>PC 24 → 28 · 150 ns</small></th>
+    <td><code>0x318D800F</code><small class="bits">00110001 10001101 10000000 00001111</small></td>
+    <td>$t4 = 0x000080F5, bit 15 = 1<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=1, AluOP=100, alu_ctrl=0000</code></details></td>
+    <td>$t5 = 0x00008005 · inm. 0x0000800F</td><td>$t5 = 0x00008005 · inm. 0x0000800F</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>and $t6, $t0, $t2</code><small>PC 28 → 32 · 170 ns</small></th>
+    <td><code>0x010A7024</code><small class="bits">00000001 00001010 01110000 00100100</small></td>
+    <td>$t0 = 10, $t2 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0000</code></details></td>
+    <td>$t6 = 0</td><td>$t6 = 0</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>or $t7, $t0, $t2</code><small>PC 32 → 36 · 190 ns</small></th>
+    <td><code>0x010A7825</code><small class="bits">00000001 00001010 01111000 00100101</small></td>
+    <td>$t0 = 10, $t2 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0001</code></details></td>
+    <td>$t7 = 15</td><td>$t7 = 15</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>slt $s0, $t1, $t0</code><small>PC 36 → 40 · 210 ns</small></th>
+    <td><code>0x0128802A</code><small class="bits">00000001 00101000 10000000 00101010</small></td>
+    <td>$t1 = −5, $t0 = 10<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0111</code></details></td>
+    <td>$s0 = 1</td><td>$s0 = 1</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>slt $s1, $t0, $t1</code><small>PC 40 → 44 · 230 ns</small></th>
+    <td><code>0x0109882A</code><small class="bits">00000001 00001001 10001000 00101010</small></td>
+    <td>$t0 = 10, $t1 = −5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0111</code></details></td>
+    <td>$s1 = 0</td><td>$s1 = 0</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>slti $s2, $t1, -2</code><small>PC 44 → 48 · 250 ns</small></th>
+    <td><code>0x2932FFFE</code><small class="bits">00101001 00110010 11111111 11111110</small></td>
+    <td>$t1 = −5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=011, alu_ctrl=0111</code></details></td>
+    <td>$s2 = 1</td><td>$s2 = 1</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>slti $s3, $t2, -2</code><small>PC 48 → 52 · 270 ns</small></th>
+    <td><code>0x2953FFFE</code><small class="bits">00101001 01010011 11111111 11111110</small></td>
+    <td>$t2 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=011, alu_ctrl=0111</code></details></td>
+    <td>$s3 = 0</td><td>$s3 = 0</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>sw $t7, 4($zero)</code><small>PC 52 → 56 · 290 ns</small></th>
+    <td><code>0xAC0F0004</code><small class="bits">10101100 00001111 00000000 00000100</small></td>
+    <td>$zero = 0, $t7 = 15, RAM[1] = 0<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=0, MemRead=0, memWrite=1, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>Byte 4 · RAM[1] = 15</td><td>Byte 4 · RAM[1] = 15</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>lw $s0, 4($zero)</code><small>PC 56 → 60 · 310 ns</small></th>
+    <td><code>0x8C100004</code><small class="bits">10001100 00010000 00000000 00000100</small></td>
+    <td>$zero = 0, RAM[1] = 15<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=1, RegWrite=1, MemRead=1, memWrite=0, MemtoReg=1, Branch=0, Jump=0, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>$s0 = 15 · byte 4</td><td>$s0 = 15 · byte 4</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>beq $t0, $t2, salto_j</code><small>PC 60 → 64 · 330 ns</small></th>
+    <td><code>0x110A0002</code><small class="bits">00010001 00001010 00000000 00000010</small></td>
+    <td>$t0 = 10, $t2 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=0, RegWrite=0, MemRead=0, memWrite=0, MemtoReg=0, Branch=1, Jump=0, ExtOp=0, AluOP=001, alu_ctrl=0110</code></details></td>
+    <td>No tomado · ZF = 0</td><td>No tomado · ZF = 0</td></tr>
+<tr data-formato="I">
+    <th scope="row"><span class="format-label">I</span> <code>beq $t2, $t3, salto_j</code><small>PC 64 → 72 · 350 ns</small></th>
+    <td><code>0x114B0001</code><small class="bits">00010001 01001011 00000000 00000001</small></td>
+    <td>$t2 = 5, $t3 = 5<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=0, RegWrite=0, MemRead=0, memWrite=0, MemtoReg=0, Branch=1, Jump=0, ExtOp=0, AluOP=001, alu_ctrl=0110</code></details></td>
+    <td>Tomado · ZF = 1</td><td>Tomado · ZF = 1</td></tr>
+<tr data-formato="J">
+    <th scope="row"><span class="format-label">J</span> <code>j destino</code><small>PC 72 → 80 · 370 ns</small></th>
+    <td><code>0x08000014</code><small class="bits">00001000 00000000 00000000 00010100</small></td>
+    <td>Índice = 20, PC + 4 = 76<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=0, AluSrc=0, RegWrite=0, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=1, ExtOp=0, AluOP=000, alu_ctrl=0010</code></details></td>
+    <td>Destino 80 · se omite PC 76</td><td>Destino 80 · se omite PC 76</td></tr>
+<tr data-formato="R">
+    <th scope="row"><span class="format-label">R</span> <code>add $s1, $t0, $t7</code><small>PC 80 → 84 · 390 ns</small></th>
+    <td><code>0x010F8820</code><small class="bits">00000001 00001111 10001000 00100000</small></td>
+    <td>$t0 = 10, $t7 = 15<details><summary>Controles</summary><p>Esperados y observados coinciden.</p><code>RegDst=1, AluSrc=0, RegWrite=1, MemRead=0, memWrite=0, MemtoReg=0, Branch=0, Jump=0, ExtOp=0, AluOP=010, alu_ctrl=0010</code></details></td>
+    <td>$s1 = 25</td><td>$s1 = 25</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="small table-help">Abre <strong>Controles</strong> en cualquier fila para ver las señales de esa instrucción. El CSV contiene el desglose completo.</p>
+      </div>
+    </section>
+
+    <section id="evidencias" class="section contenedor" aria-labelledby="evidencias-titulo">
+      <div class="section-heading">
+        <p class="kicker">Evidencias de simulación</p>
+        <h2 id="evidencias-titulo">Tres recorridos en las ondas</h2>
+        <p>Las gráficas de R, I y J vienen del VCD de Icarus Verilog. La zona verde marca la instrucción y la línea punteada señala el flanco que confirma el estado.</p>
+      </div>
+      <div class="wave-list">
+        <article class="wave-card framed">
+          <div class="wave-copy"><span class="format-label">R</span><h3>La última suma</h3><p>En PC 80, <code>add $s1, $t0, $t7</code> toma 10 y 15. Con <code>RegWrite = 1</code>, se espera escribir 25 en <code>$s1</code>. La onda confirma ese valor y <strong>PC 80 → 84</strong> a los 390 ns.</p><a class="text-link" href="evidencias/onda-r.png" data-capture data-title="Formato R · add">Ampliar forma de onda R</a></div>
+          <a class="wave-image" href="evidencias/onda-r.png" data-capture data-title="Formato R · add"><img src="evidencias/onda-r.png" loading="lazy" alt="Forma de onda de add. La ALU suma 10 y 15, y el registro s1 recibe 25 a 390 ns."></a>
+        </article>
+        <article class="wave-card framed">
+          <div class="wave-copy"><span class="format-label">I</span><h3>Guardar y recuperar 15</h3><p><code>sw</code> activa <code>memWrite</code> y guarda 15 en la dirección de byte 4 a los 290 ns. Después <code>lw</code> activa <code>MemRead</code> y <code>MemtoReg</code>. Se esperaba que <code>$s0</code> recibiera 15. La escritura se observa a los <strong>310 ns</strong>.</p><a class="text-link" href="evidencias/onda-i.png" data-capture data-title="Formato I · sw y lw">Ampliar forma de onda I</a></div>
+          <a class="wave-image" href="evidencias/onda-i.png" data-capture data-title="Formato I · sw y lw"><img src="evidencias/onda-i.png" loading="lazy" alt="Formas de onda de sw y lw en la dirección 4. RAM[1] toma el valor 15 y la carga lo guarda en s0."></a>
+        </article>
+        <article class="wave-card framed">
+          <div class="wave-copy"><span class="format-label">J</span><h3>El salto a la dirección 80</h3><p>En PC 72, el índice 20 forma la dirección de byte 80. <code>Jump</code> selecciona ese destino. Al flanco de 370 ns el PC toma el valor esperado y <strong>se omite PC 76</strong>.</p><a class="text-link" href="evidencias/onda-j.png" data-capture data-title="Formato J · salto a 80">Ampliar forma de onda J</a></div>
+          <a class="wave-image" href="evidencias/onda-j.png" data-capture data-title="Formato J · salto a 80"><img src="evidencias/onda-j.png" loading="lazy" alt="Forma de onda de j. Jump selecciona el destino 80 y el PC cambia a 80 en el flanco de 370 ns."></a>
+        </article>
+      </div>
+      <div class="download-row">
+        <a href="evidencias/datapath-6cc70a3.vcd" download>Descargar VCD</a>
+        <a href="evidencias/transcript-icarus.txt">Leer salida de Icarus</a>
+      </div>
+      <div class="gallery-header">
+        <div><h3>Capturas originales de ModelSim</h3><p>Incluyen la prueba integrada, las pruebas por módulo y el diagnóstico de Decode. Puedes ampliar cualquier captura.</p></div>
+        <div class="gallery-select" hidden><label for="filtro-galeria">Mostrar prueba</label><select id="filtro-galeria"><option value="todas">Todas</option><option value="integrada">Integrada</option><option value="alu">ALU</option><option value="fetch">Fetch</option><option value="decode">Decode</option><option value="execute">Execute</option><option value="memory">Memory</option><option value="writeback">Write-back</option><option value="diagnostico">Diagnóstico</option></select></div>
+      </div>
+      <div class="gallery-grid">
+<article class="gallery-card" data-galeria="integrada">
+        <a class="capture-thumb" href="evidencias/capturas/integrada-01.png" data-capture data-title="Último add y PC final">
+          <img src="evidencias/miniaturas/integrada-01.webp" loading="lazy" alt="Captura ModelSim de Integrada">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Integrada · 9 capturas</span>
+        <h4>Último add y PC final</h4><p>Alrededor de 390 ns se confirma la suma de 10 + 15 y el PC pasa de 80 a 84.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/integrada-02.png" data-capture data-title="Integrada · Vista 2"><img src="evidencias/miniaturas/integrada-02.webp" loading="lazy" alt="">Vista 2</a> <a href="evidencias/capturas/integrada-03.png" data-capture data-title="Integrada · Vista 3"><img src="evidencias/miniaturas/integrada-03.webp" loading="lazy" alt="">Vista 3</a> <a href="evidencias/capturas/integrada-04.png" data-capture data-title="Integrada · Vista 4"><img src="evidencias/miniaturas/integrada-04.webp" loading="lazy" alt="">Vista 4</a> <a href="evidencias/capturas/integrada-05.png" data-capture data-title="Integrada · Vista 5"><img src="evidencias/miniaturas/integrada-05.webp" loading="lazy" alt="">Vista 5</a> <a href="evidencias/capturas/integrada-06.png" data-capture data-title="Integrada · Vista 6"><img src="evidencias/miniaturas/integrada-06.webp" loading="lazy" alt="">Vista 6</a> <a href="evidencias/capturas/integrada-07.png" data-capture data-title="Integrada · Vista 7"><img src="evidencias/miniaturas/integrada-07.webp" loading="lazy" alt="">Vista 7</a> <a href="evidencias/capturas/integrada-08.png" data-capture data-title="Integrada · Vista 8"><img src="evidencias/miniaturas/integrada-08.webp" loading="lazy" alt="">Vista 8</a> <a href="evidencias/capturas/integrada-09.png" data-capture data-title="Integrada · Vista 9"><img src="evidencias/miniaturas/integrada-09.webp" loading="lazy" alt="">Vista 9</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="alu">
+        <a class="capture-thumb" href="evidencias/capturas/alu-01.png" data-capture data-title="Comparación con signo">
+          <img src="evidencias/miniaturas/alu-01.webp" loading="lazy" alt="Captura ModelSim de ALU">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">ALU · 3 capturas</span>
+        <h4>Comparación con signo</h4><p>A = −5, B = 10, alu_ctrl = 0111. El resultado de slt es 1 y ZF vale 0.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/alu-02.png" data-capture data-title="ALU · Vista 2"><img src="evidencias/miniaturas/alu-02.webp" loading="lazy" alt="">Vista 2</a> <a href="evidencias/capturas/alu-03.png" data-capture data-title="ALU · Vista 3"><img src="evidencias/miniaturas/alu-03.webp" loading="lazy" alt="">Vista 3</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="decode">
+        <a class="capture-thumb" href="evidencias/capturas/decode-01.png" data-capture data-title="Lectura y extensión">
+          <img src="evidencias/miniaturas/decode-01.webp" loading="lazy" alt="Captura ModelSim de Decode">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Decode · 3 capturas</span>
+        <h4>Lectura y extensión</h4><p>El transcript muestra DR1 = 10 y el inmediato de ori extendido a 0x000080F0.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/decode-02.png" data-capture data-title="Decode · Vista 2"><img src="evidencias/miniaturas/decode-02.webp" loading="lazy" alt="">Vista 2</a> <a href="evidencias/capturas/decode-03.png" data-capture data-title="Decode · Vista 3"><img src="evidencias/miniaturas/decode-03.webp" loading="lazy" alt="">Vista 3</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="execute">
+        <a class="capture-thumb" href="evidencias/capturas/execute-01.png" data-capture data-title="Operandos iguales en beq">
+          <img src="evidencias/miniaturas/execute-01.webp" loading="lazy" alt="Captura ModelSim de Execute">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Execute · 2 capturas</span>
+        <h4>Operandos iguales en beq</h4><p>El resultado es 0, ZF vale 1 y la dirección candidata es 68 + (2 × 4) = 76.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/execute-02.png" data-capture data-title="Execute · Vista 2"><img src="evidencias/miniaturas/execute-02.webp" loading="lazy" alt="">Vista 2</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="fetch">
+        <a class="capture-thumb" href="evidencias/capturas/fetch-01.png" data-capture data-title="Reset y avance del PC">
+          <img src="evidencias/miniaturas/fetch-01.webp" loading="lazy" alt="Captura ModelSim de Fetch">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Fetch · 2 capturas</span>
+        <h4>Reset y avance del PC</h4><p>El transcript muestra PC 0 → 4 → 32. El caso que fuerza Jump aplica el selector a la palabra de PC 32. El j real está en la corrida integrada.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/fetch-02.png" data-capture data-title="Fetch · Vista 2"><img src="evidencias/miniaturas/fetch-02.webp" loading="lazy" alt="">Vista 2</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="memory">
+        <a class="capture-thumb" href="evidencias/capturas/memory-01.png" data-capture data-title="Escritura y lectura de RAM">
+          <img src="evidencias/miniaturas/memory-01.webp" loading="lazy" alt="Captura ModelSim de Memory">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Memory · 2 capturas</span>
+        <h4>Escritura y lectura de RAM</h4><p>La prueba recupera 999 de RAM[3] (byte 12). Con Branch activo, pc_src_branch sigue el valor de ZF.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/memory-02.png" data-capture data-title="Memory · Vista 2"><img src="evidencias/miniaturas/memory-02.webp" loading="lazy" alt="">Vista 2</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="writeback">
+        <a class="capture-thumb" href="evidencias/capturas/writeback-01.png" data-capture data-title="Selección del dato de retorno">
+          <img src="evidencias/miniaturas/writeback-01.webp" loading="lazy" alt="Captura ModelSim de Write-back">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Write-back · 2 capturas</span>
+        <h4>Selección del dato de retorno</h4><p>Con MemtoReg = 0 sale 25 desde la ALU. Con MemtoReg = 1 sale 100 desde la RAM.</p>
+<details><summary>Otras capturas de la prueba</summary><div class="capture-links"><a href="evidencias/capturas/writeback-02.png" data-capture data-title="Write-back · Vista 2"><img src="evidencias/miniaturas/writeback-02.webp" loading="lazy" alt="">Vista 2</a></div></details>
+</div></article>
+<article class="gallery-card" data-galeria="diagnostico">
+        <a class="capture-thumb" href="evidencias/capturas/diagnostico-01.png" data-capture data-title="Decode con entradas sin conectar">
+          <img src="evidencias/miniaturas/diagnostico-01.webp" loading="lazy" alt="Captura ModelSim de Diagnóstico">
+          <span>Ampliar captura</span>
+        </a>
+        <div class="gallery-copy"><span class="label-small">Diagnóstico · 1 captura</span>
+        <h4>Decode con entradas sin conectar</h4><p>ModelSim abrió etapa_decode directamente. Los puertos en Z y las salidas en X se corrigieron al abrir tb_etapa_decode.</p>
+</div></article>
+      </div>
+    </section>
+
+    <section id="problemas" class="section section-tint" aria-labelledby="problemas-titulo">
+      <div class="contenedor">
+        <div class="section-heading">
+          <p class="kicker">Problemas y soluciones</p>
+          <h2 id="problemas-titulo">Lo que tuvimos que revisar</h2>
+        </div>
+        <div class="problem-grid">
+          <article class="framed"><h3>Decode mostraba X y Z</h3><p>Al abrir <code>etapa_decode</code> directamente, sus entradas quedaron sin estímulo. Al correr <code>tb_etapa_decode</code>, se aplicaron el reloj, el reset y las instrucciones. La prueba pudo mostrar las lecturas y la extensión del inmediato.</p><a href="evidencias/capturas/diagnostico-01.png" data-capture data-title="Decode antes de conectar el testbench">Ver captura del diagnóstico</a></article>
+          <article class="framed"><h3>La ROM y la RAM dependen de la ruta</h3><p><code>$readmemb</code> busca los archivos dentro de <code>mem/</code> usando el directorio actual. Abrimos la carpeta raíz del repositorio en ModelSim para que encuentre <code>programa.txt</code> y <code>datos_init.txt</code>.</p></article>
+          <article class="framed"><h3>La pausa de ModelSim al final</h3><p><code>$stop</code> deja la simulación en pausa para revisar Wave y el Transcript. En el testbench integrado ocurre a 396 ns, después de ejecutar la última suma y mostrar el estado final.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="reproducir" class="section contenedor reproduce" aria-labelledby="reproducir-titulo">
+      <div><p class="kicker">Reproducción</p><h2 id="reproducir-titulo">Cómo correr la prueba</h2><p>Usa ModelSim Intel FPGA Starter Edition 2020.1. Abre la carpeta del repositorio de simulación que contiene <code>rtl/</code>, <code>tb/</code> y <code>mem/</code> y ejecuta los comandos desde el Transcript.</p>
+        <a class="text-link" href="https://github.com/Backyardigans-CUCEI/modelsim/tree/feature/datapath-monociclo">Abrir rama de simulación en GitHub</a>
+      </div>
+      <div class="repro-code"><h3>Simulación integrada</h3>
+        <pre><code>if {![file isdirectory work]} {vlib work}
+vlog rtl/mux2.v rtl/fetch/*.v rtl/decode/*.v \
+     rtl/execute/*.v rtl/memory/*.v rtl/writeback/*.v \
+     rtl/mips_monociclo.v tb/tb_mips_monociclo.v
+vsim -voptargs=+acc work.tb_mips_monociclo
+add wave sim:/tb_mips_monociclo/*
+run -all</code></pre>
+        <p>Busca <code>VERIFICACION FINAL DE ESTADO</code> en el Transcript y usa <strong>Zoom Full</strong> para revisar el tiempo completo.</p>
+      </div>
+    </section>
+
+    <section id="equipo" class="section section-tint" aria-labelledby="equipo-titulo">
+      <div class="contenedor">
+        <div class="section-heading">
+          <p class="kicker">Quiénes somos</p>
+          <h2 id="equipo-titulo">Backyardigans CUCEI</h2>
+          <p>Somos cuatro estudiantes de Informática. En este proyecto trabajamos el datapath en Verilog y revisamos sus resultados en simulación.</p>
+        </div>
+        <div class="team-grid">
+          <!-- Completar aquí los nombres, aportaciones y conclusiones de cada persona. -->
+          <article class="team-card"><h3>Integrante 1</h3><dl><div><dt>Nombre</dt><dd class="blank" data-team="nombre-1"></dd></div><div><dt>Aportación</dt><dd class="blank" data-team="aportacion-1"></dd></div><div><dt>Conclusión individual</dt><dd class="blank blank-long" data-team="conclusion-1"></dd></div></dl></article>
+          <article class="team-card"><h3>Integrante 2</h3><dl><div><dt>Nombre</dt><dd class="blank" data-team="nombre-2"></dd></div><div><dt>Aportación</dt><dd class="blank" data-team="aportacion-2"></dd></div><div><dt>Conclusión individual</dt><dd class="blank blank-long" data-team="conclusion-2"></dd></div></dl></article>
+          <article class="team-card"><h3>Integrante 3</h3><dl><div><dt>Nombre</dt><dd class="blank" data-team="nombre-3"></dd></div><div><dt>Aportación</dt><dd class="blank" data-team="aportacion-3"></dd></div><div><dt>Conclusión individual</dt><dd class="blank blank-long" data-team="conclusion-3"></dd></div></dl></article>
+          <article class="team-card"><h3>Integrante 4</h3><dl><div><dt>Nombre</dt><dd class="blank" data-team="nombre-4"></dd></div><div><dt>Aportación</dt><dd class="blank" data-team="aportacion-4"></dd></div><div><dt>Conclusión individual</dt><dd class="blank blank-long" data-team="conclusion-4"></dd></div></dl></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="referencias" class="section contenedor references" aria-labelledby="referencias-titulo">
+      <div>
+        <h2 id="referencias-titulo">Referencias</h2>
+        <ul>
+          <li>Patterson, D. A. y Hennessy, J. L. <cite>Computer Organization and Design: The Hardware/Software Interface</cite>, 5.ª edición, capítulo 4.</li>
+          <li><cite>Proyecto final de Arquitectura de Computadoras — Informática</cite>, 2026B, y diagramas del curso sobre MIPS monociclo.</li>
+          <li>Implementación en Verilog del equipo, rama <code>feature/datapath-monociclo</code>, commit <code>6cc70a3</code>. <a href="https://github.com/Backyardigans-CUCEI/modelsim/tree/6cc70a3e9f8cc085153d1e250e1cb00a9c37c22e">Repositorio evaluable</a></li>
+        </ul>
+      </div>
+      <aside>
+        <h3>Uso de IA</h3>
+        <p>Se usó ChatGPT/Codex como apoyo para revisar Verilog, ordenar las explicaciones, preparar el reporte y contrastar los resultados con Icarus. Las capturas de ModelSim son del equipo.</p>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="contenedor"><strong>Backyardigans CUCEI</strong><span>Arquitectura de Computadoras · Informática 2026B</span><a href="#inicio">Volver al inicio</a></div></footer>
+
+  <dialog id="visor" aria-labelledby="visor-titulo">
+    <div class="viewer-head"><h2 id="visor-titulo">Evidencia</h2><button type="button" data-cerrar>Cerrar</button></div>
+    <img id="visor-imagen" alt="">
+    <div class="viewer-foot"><a id="visor-original" href="#">Abrir imagen original</a></div>
+  </dialog>
+</body>
+</html>
